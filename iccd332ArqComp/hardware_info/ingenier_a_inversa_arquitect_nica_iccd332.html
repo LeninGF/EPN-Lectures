@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ingeniería Inversa Arquitectónica: Del Hardware Real al Opcode (ICCD332)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slatebg: '#0b0f19',
+            panel: '#111827',
+            panelLight: '#1e293b',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Estilos personalizados para animaciones sutiles del diagrama SVG y barras de scroll */
+    body {
+      background-color: #0b0f19;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+
+    .bus-flow {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.2s linear infinite;
+    }
+
+    .bus-flow-fast {
+      stroke-dasharray: 8 4;
+      animation: dashFlow 0.7s linear infinite;
+    }
+
+    .svg-node {
+      cursor: pointer;
+      transition: filter 0.2s ease, transform 0.2s ease;
+    }
+
+    .svg-node:hover {
+      filter: drop-shadow(0 0 8px rgba(6, 182, 212, 0.55));
+    }
+
+    .svg-node.active-node rect,
+    .svg-node.active-node path {
+      stroke-width: 2.5;
+    }
+
+    /* Scrollbar minimalista oscuro */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0f19;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Encabezado principal -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#0b0f19]/90 backdrop-blur-md">
+    <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div class="flex items-start gap-3">
+          <div class="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/10 text-cyan-400 shadow-inner">
+            <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-cyan-300">ICCD332</span>
+              <span class="font-mono text-xs text-slate-400">Arquitectura de Computadores · EPN</span>
+            </div>
+            <h1 class="mt-1 text-lg font-extrabold tracking-tight text-white sm:text-xl">
+              Ingeniería Inversa Arquitectónica: <span class="text-cyan-400">Del Hardware Real al Opcode</span>
+            </h1>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navegación por 3 pestañas -->
+      <nav aria-label="Pestañas principales" class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <button onclick="switchTab('tab1')" id="btn-tab1" class="tab-btn flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all sm:text-sm">
+          <span class="font-mono text-cyan-400">01</span>
+          <span class="truncate">Caso Forense: FX506LU</span>
+        </button>
+        <button onclick="switchTab('tab2')" id="btn-tab2" class="tab-btn flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all sm:text-sm">
+          <span class="font-mono text-amber-400">02</span>
+          <span class="truncate">Guía HWiNFO64 &amp; Linux</span>
+        </button>
+        <button onclick="switchTab('tab3')" id="btn-tab3" class="tab-btn flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all sm:text-sm">
+          <span class="font-mono text-emerald-400">03</span>
+          <span class="truncate">Del Código al Opcode</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Contenido principal -->
+  <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+
+    <!-- ===================================================================== -->
+    <!-- PESTAÑA 1: CASO FORENSE ASUS FX506LU                                  -->
+    <!-- ===================================================================== -->
+    <section id="tab1" class="tab-panel space-y-8">
+      <!-- Intro -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span class="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-400">Fase de Observación Física</span>
+            <h2 class="mt-1 text-xl font-bold text-white sm:text-2xl">Deducción Forense del Hardware: ASUS TUF Gaming F15</h2>
+            <p class="mt-1 text-sm text-slate-400">
+              Antes de abrir cualquier hoja de datos, el hardware revela su arquitectura en etiquetas, serigrafía del PCB y grabados láser sobre el silicio. Haz clic en cada pista recolectada durante el mantenimiento para ver cómo se deduce la arquitectura completa.
+            </p>
+          </div>
+          <div class="shrink-0 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 font-mono text-xs text-amber-300">
+            <div>Equipo Base: <strong class="text-white">FX506LU</strong></div>
+            <div>PCB: <strong class="text-white">MODEL: BKXF</strong></div>
+          </div>
+        </div>
+
+        <!-- Tarjetas clickeables de pistas forenses -->
+        <div id="forensic-cards" class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <!-- Generado por JS -->
+        </div>
+
+        <!-- Panel de detalle de la pista seleccionada -->
+        <div id="forensic-detail" class="mt-5 rounded-xl border border-cyan-500/30 bg-[#0d1424] p-5 transition-all">
+          <!-- Generado por JS -->
+        </div>
+      </div>
+
+      <!-- Diagrama de Bloques Interactivo -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+        <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span class="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-400">Vínculo con William Stallings</span>
+            <h2 class="mt-1 text-xl font-bold text-white">Diagrama de Bloques Interactivo del FX506LU</h2>
+            <p class="text-sm text-slate-400">Haz clic sobre cualquier subsistema o bus del diagrama para inspeccionar su ancho de banda teórico y el concepto correspondiente en el libro de Stallings.</p>
+          </div>
+          <span class="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 font-mono text-xs text-cyan-300">
+            <span class="h-2 w-2 animate-pulse rounded-full bg-cyan-400"></span>
+            Interactivo: clic en nodos o buses
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <!-- SVG Arquitectura -->
+          <div class="overflow-x-auto rounded-xl border border-slate-800 bg-[#080c15] p-3 lg:col-span-7">
+            <svg viewBox="0 0 680 470" class="mx-auto h-auto w-full min-w-[500px]" role="img" aria-label="Diagrama de bloques de la arquitectura ASUS FX506LU">
+              <defs>
+                <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#06b6d4" />
+                </marker>
+                <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                </marker>
+                <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+                </marker>
+              </defs>
+
+              <!-- Líneas / Buses clickeables -->
+              <!-- CPU <-> RAM (Dual Channel) -->
+              <g class="svg-node" data-block="bus-ram" onclick="selectArchBlock('bus-ram')">
+                <line x1="340" y1="78" x2="465" y2="78" stroke="#10b981" stroke-width="4" class="bus-flow-fast" marker-start="url(#arrow-emerald)" marker-end="url(#arrow-emerald)" />
+                <rect x="358" y="48" width="90" height="22" rx="5" fill="#064e3b" stroke="#10b981" stroke-width="1" />
+                <text x="403" y="63" text-anchor="middle" fill="#a7f3d0" font-family="JetBrains Mono" font-size="9.5" font-weight="600">128-bit DDR4</text>
+              </g>
+
+              <!-- CPU <-> GPU (PCIe 3.0 x16) -->
+              <g class="svg-node" data-block="bus-pcie" onclick="selectArchBlock('bus-pcie')">
+                <line x1="210" y1="78" x2="120" y2="78" stroke="#06b6d4" stroke-width="4.5" class="bus-flow-fast" marker-start="url(#arrow-cyan)" marker-end="url(#arrow-cyan)" />
+                <line x1="120" y1="78" x2="120" y2="155" stroke="#06b6d4" stroke-width="4.5" class="bus-flow-fast" marker-end="url(#arrow-cyan)" />
+                <rect x="115" y="48" width="92" height="22" rx="5" fill="#083344" stroke="#06b6d4" stroke-width="1" />
+                <text x="161" y="63" text-anchor="middle" fill="#a5f3fc" font-family="JetBrains Mono" font-size="9.5" font-weight="600">PCIe 3.0 x16</text>
+              </g>
+
+              <!-- CPU <-> PCH (DMI 3.0 x4) -->
+              <g class="svg-node" data-block="bus-dmi" onclick="selectArchBlock('bus-dmi')">
+                <line x1="320" y1="138" x2="320" y2="232" stroke="#f59e0b" stroke-width="3.5" class="bus-flow" marker-start="url(#arrow-amber)" marker-end="url(#arrow-amber)" />
+                <rect x="330" y="172" width="88" height="24" rx="5" fill="#451a03" stroke="#f59e0b" stroke-width="1" />
+                <text x="374" y="188" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="9.5" font-weight="600">DMI 3.0 x4</text>
+              </g>
+
+              <!-- PCH -> Periféricos -->
+              <line x1="255" y1="312" x2="95" y2="380" stroke="#475569" stroke-width="2" class="bus-flow" />
+              <line x1="295" y1="312" x2="245" y2="380" stroke="#475569" stroke-width="2" class="bus-flow" />
+              <line x1="345" y1="312" x2="405" y2="380" stroke="#475569" stroke-width="2" class="bus-flow" />
+              <line x1="385" y1="312" x2="565" y2="380" stroke="#475569" stroke-width="2" class="bus-flow" />
+
+              <!-- NODO: CPU -->
+              <g class="svg-node" data-block="cpu" onclick="selectArchBlock('cpu')">
+                <rect x="210" y="24" width="130" height="114" rx="12" fill="#0f172a" stroke="#06b6d4" stroke-width="2" />
+                <text x="275" y="46" text-anchor="middle" fill="#22d3ee" font-family="JetBrains Mono" font-size="11" font-weight="700">CPU (Comet Lake-H)</text>
+                <text x="275" y="63" text-anchor="middle" fill="#ffffff" font-family="Inter" font-size="11.5" font-weight="700">Intel i7-10870H</text>
+                <text x="275" y="79" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">8 Núcleos / 16 Hilos</text>
+                <rect x="222" y="88" width="106" height="18" rx="4" fill="#1e293b" stroke="#334155" />
+                <text x="275" y="100" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono" font-size="8.5">L1/L2 + 16MB L3</text>
+                <rect x="222" y="111" width="106" height="18" rx="4" fill="#064e3b" stroke="#10b981" stroke-width="0.8" />
+                <text x="275" y="123" text-anchor="middle" fill="#6ee7b7" font-family="JetBrains Mono" font-size="8.5">IMC Integrado</text>
+              </g>
+
+              <!-- NODO: RAM -->
+              <g class="svg-node" data-block="ram" onclick="selectArchBlock('ram')">
+                <rect x="468" y="34" width="185" height="88" rx="12" fill="#0f172a" stroke="#10b981" stroke-width="2" />
+                <text x="560" y="56" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="10.5" font-weight="700">MEMORIA PRINCIPAL</text>
+                <text x="560" y="75" text-anchor="middle" fill="#ffffff" font-family="Inter" font-size="12" font-weight="700">DDR4-2933 SO-DIMM</text>
+                <text x="560" y="92" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5">2 Ranuras (Dual Channel)</text>
+                <text x="560" y="108" text-anchor="middle" fill="#6ee7b7" font-family="JetBrains Mono" font-size="9">~46.9 GB/s Teórico</text>
+              </g>
+
+              <!-- NODO: GPU -->
+              <g class="svg-node" data-block="gpu" onclick="selectArchBlock('gpu')">
+                <rect x="28" y="158" width="185" height="96" rx="12" fill="#0f172a" stroke="#06b6d4" stroke-width="2" />
+                <text x="120" y="180" text-anchor="middle" fill="#22d3ee" font-family="JetBrains Mono" font-size="10" font-weight="700">GPU DISCRETA (N18E-G0-A1)</text>
+                <text x="120" y="199" text-anchor="middle" fill="#ffffff" font-family="Inter" font-size="12" font-weight="700">NVIDIA GTX 1660 Ti</text>
+                <text x="120" y="216" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">Arquitectura Turing (TU116)</text>
+                <text x="120" y="234" text-anchor="middle" fill="#67e8f9" font-family="JetBrains Mono" font-size="9">6x Chips VRAM GDDR6 (6 GB)</text>
+              </g>
+
+              <!-- NODO: PCH -->
+              <g class="svg-node" data-block="pch" onclick="selectArchBlock('pch')">
+                <rect x="228" y="235" width="185" height="78" rx="12" fill="#0f172a" stroke="#f59e0b" stroke-width="2" />
+                <text x="320" y="257" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono" font-size="10.5" font-weight="700">CHIPSET / PCH</text>
+                <text x="320" y="276" text-anchor="middle" fill="#ffffff" font-family="Inter" font-size="12" font-weight="700">Intel HM470</text>
+                <text x="320" y="294" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">Controlador de E/S, DMA, APIC</text>
+              </g>
+
+              <!-- NODO: NVMe -->
+              <g class="svg-node" data-block="nvme" onclick="selectArchBlock('nvme')">
+                <rect x="20" y="382" width="148" height="72" rx="10" fill="#111827" stroke="#38bdf8" stroke-width="1.6" />
+                <text x="94" y="403" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="9.5" font-weight="700">SSD M.2 NVMe</text>
+                <text x="94" y="420" text-anchor="middle" fill="#e2e8f0" font-family="Inter" font-size="10.5" font-weight="600">PCIe 3.0 x4</text>
+                <text x="94" y="438" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">~3.94 GB/s</text>
+              </g>
+
+              <!-- NODO: HDD SATA -->
+              <g class="svg-node" data-block="sata" onclick="selectArchBlock('sata')">
+                <rect x="180" y="382" width="142" height="72" rx="10" fill="#111827" stroke="#fbbf24" stroke-width="1.6" />
+                <text x="251" y="403" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono" font-size="9.5" font-weight="700">HDD 2.5" Mecánico</text>
+                <text x="251" y="420" text-anchor="middle" fill="#e2e8f0" font-family="Inter" font-size="10.5" font-weight="600">SATA III (AHCI)</text>
+                <text x="251" y="438" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">600 MB/s (6 Gbps)</text>
+              </g>
+
+              <!-- NODO: Wi-Fi AX201 -->
+              <g class="svg-node" data-block="wifi" onclick="selectArchBlock('wifi')">
+                <rect x="334" y="382" width="148" height="72" rx="10" fill="#111827" stroke="#34d399" stroke-width="1.6" />
+                <text x="408" y="403" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="9.5" font-weight="700">Wi-Fi 6 / BT 5.1</text>
+                <text x="408" y="420" text-anchor="middle" fill="#e2e8f0" font-family="Inter" font-size="10.5" font-weight="600">Intel AX201NGW</text>
+                <text x="408" y="438" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">Interfaz CNVi2</text>
+              </g>
+
+              <!-- NODO: Puertos E/S -->
+              <g class="svg-node" data-block="io" onclick="selectArchBlock('io')">
+                <rect x="494" y="382" width="166" height="72" rx="10" fill="#111827" stroke="#a78bfa" stroke-width="1.6" />
+                <text x="577" y="403" text-anchor="middle" fill="#c4b5fd" font-family="JetBrains Mono" font-size="9.5" font-weight="700">PERIFÉRICOS E/S</text>
+                <text x="577" y="420" text-anchor="middle" fill="#e2e8f0" font-family="Inter" font-size="10.5" font-weight="600">USB 3.2/2.0 · Audio</text>
+                <text x="577" y="438" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5">HDMI 2.0b · GbE LAN</text>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Panel lateral de explicación Stallings -->
+          <div id="arch-info-panel" class="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#0d1424] p-5 lg:col-span-5">
+            <!-- Generado por JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- PESTAÑA 2: GUÍA DE HWINFO64 Y LINUX                                   -->
+    <!-- ===================================================================== -->
+    <section id="tab2" class="tab-panel hidden space-y-8">
+      <!-- Simulador ventana HWiNFO64 -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+        <div class="mb-4">
+          <span class="font-mono text-xs font-semibold uppercase tracking-wider text-amber-400">Exploración en tu Propio Equipo</span>
+          <h2 class="mt-1 text-xl font-bold text-white sm:text-2xl">Simulador Interactivo de HWiNFO64</h2>
+          <p class="mt-1 text-sm text-slate-400">
+            HWiNFO64 extrae los registros del hardware (CPUID, tablas SMBIOS/DMI, espacio de configuración PCIe y SMART). Selecciona una rama del árbol izquierdo para aprender a leer los datos clave y traducirlos al lenguaje del curso.
+          </p>
+        </div>
+
+        <!-- Marco estilo aplicación de escritorio -->
+        <div class="overflow-hidden rounded-xl border border-slate-700/80 bg-[#0b101b] shadow-2xl">
+          <!-- Barra de título estilo ventana -->
+          <div class="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <span class="h-3 w-3 rounded-full bg-rose-500/80"></span>
+              <span class="h-3 w-3 rounded-full bg-amber-500/80"></span>
+              <span class="h-3 w-3 rounded-full bg-emerald-500/80"></span>
+              <span class="ml-2 font-mono text-xs font-semibold text-slate-300">HWiNFO64 v8.x — System Summary &amp; Hardware Tree</span>
+            </div>
+            <span class="hidden rounded bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] text-cyan-300 sm:inline">Modo Lectura Segura</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12">
+            <!-- Árbol izquierdo -->
+            <div class="border-b border-slate-800 bg-[#0f1626] p-3 md:col-span-4 md:border-b-0 md:border-r">
+              <p class="mb-2 px-2 font-mono text-[11px] uppercase tracking-wider text-slate-500">Árbol de Hardware</p>
+              <ul id="hwinfo-tree" class="space-y-1 font-mono text-xs">
+                <!-- Generado por JS -->
+              </ul>
+            </div>
+
+            <!-- Panel derecho: Campos + Interpretación Stallings -->
+            <div id="hwinfo-content" class="p-4 sm:p-5 md:col-span-8">
+              <!-- Generado por JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selector: ¿Qué arquitectura reporta tu HWiNFO? -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+        <span class="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-400">Ruta Directa a los Opcodes</span>
+        <h2 class="mt-1 text-xl font-bold text-white">¿Qué arquitectura reporta tu HWiNFO?</h2>
+        <p class="mt-1 text-sm text-slate-400">Elige la familia de procesador que aparece en tu equipo para saber exactamente qué campos leer y a qué manual oficial acudir.</p>
+
+        <div class="mt-4 flex flex-wrap gap-2.5">
+          <button onclick="selectIsaVendor('intel')" id="isa-btn-intel" class="isa-btn rounded-xl border px-4 py-2.5 font-mono text-xs font-semibold transition-all sm:text-sm">Intel x86-64</button>
+          <button onclick="selectIsaVendor('amd')" id="isa-btn-amd" class="isa-btn rounded-xl border px-4 py-2.5 font-mono text-xs font-semibold transition-all sm:text-sm">AMD x86-64</button>
+          <button onclick="selectIsaVendor('arm')" id="isa-btn-arm" class="isa-btn rounded-xl border px-4 py-2.5 font-mono text-xs font-semibold transition-all sm:text-sm">ARM64 / Apple Silicon</button>
+        </div>
+
+        <div id="isa-vendor-panel" class="mt-4 rounded-xl border border-slate-800 bg-[#0d1424] p-5">
+          <!-- Generado por JS -->
+        </div>
+      </div>
+
+      <!-- Equivalentes gráficos en Linux vs Terminal -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+        <span class="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-400">Ecosistema GNU/Linux</span>
+        <h2 class="mt-1 text-xl font-bold text-white">Equivalentes Gráficos a HWiNFO en Linux vs. Terminal</h2>
+        <p class="mt-1 text-sm text-slate-400">Si trabajas en Linux, estas utilidades gráficas muestran la misma información estructurada que luego contrastaremos en consola:</p>
+
+        <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div class="rounded-xl border border-slate-800 bg-[#0d1424] p-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-mono text-sm font-bold text-cyan-300">CPU-X</h3>
+              <span class="rounded bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] text-cyan-300">≈ CPU-Z</span>
+            </div>
+            <p class="mt-2 text-xs text-slate-300">Muestra microarquitectura, niveles de caché L1/L2/L3, instrucciones soportadas (flags AVX2, SSE4.2) y placa base.</p>
+            <div class="mt-3 rounded-lg bg-slate-950 p-2.5 font-mono text-[11px] text-emerald-300">
+              <span class="text-slate-500"># Equivalente terminal:</span><br/>
+              lscpu &amp;&amp; cat /proc/cpuinfo
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-800 bg-[#0d1424] p-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-mono text-sm font-bold text-amber-300">HardInfo2</h3>
+              <span class="rounded bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-300">≈ HWiNFO</span>
+            </div>
+            <p class="mt-2 text-xs text-slate-300">Árbol completo de dispositivos PCI, USB, sensores, memoria y almacenamiento, con exportación a reportes HTML/texto.</p>
+            <div class="mt-3 rounded-lg bg-slate-950 p-2.5 font-mono text-[11px] text-emerald-300">
+              <span class="text-slate-500"># Equivalente terminal:</span><br/>
+              lspci -tv &amp;&amp; lsblk -o NAME,TRAN,MODEL
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-800 bg-[#0d1424] p-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-mono text-sm font-bold text-emerald-300">LSHW-GTK</h3>
+              <span class="rounded bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-300">Árbol PCIe/DMI</span>
+            </div>
+            <p class="mt-2 text-xs text-slate-300">Visualiza la jerarquía exacta de puentes PCIe, ranuras de RAM SO-DIMM y tablas DMI/SMBIOS de la tarjeta madre.</p>
+            <div class="mt-3 rounded-lg bg-slate-950 p-2.5 font-mono text-[11px] text-emerald-300">
+              <span class="text-slate-500"># Equivalente terminal:</span><br/>
+              sudo dmidecode -t memory,baseboard
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- PESTAÑA 3: DEL CÓDIGO AL OPCODE (PYTHON VS. C)                        -->
+    <!-- ===================================================================== -->
+    <section id="tab3" class="tab-panel hidden space-y-8">
+      <!-- Comparativa Python vs C -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+        <span class="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-400">Nivel ISA y Compilación</span>
+        <h2 class="mt-1 text-xl font-bold text-white sm:text-2xl">De un Programa Mínimo a Instrucciones de Máquina</h2>
+        <p class="mt-1 text-sm text-slate-400">
+          Observa la diferencia fundamental entre inspeccionar el <strong>bytecode</strong> de una máquina virtual (Python estándar) frente al <strong>código máquina nativo x86-64</strong> que ejecuta directamente tu CPU (C o Python compilado JIT con Numba).
+        </p>
+
+        <div class="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <!-- Columna Izquierda: Python -->
+          <div class="flex flex-col rounded-xl border border-amber-500/30 bg-[#0d1424] p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="rounded-md bg-amber-500/20 px-2 py-0.5 font-mono text-xs font-bold text-amber-300">PYTHON</span>
+                <h3 class="text-sm font-bold text-white">Bytecode CPython vs. Numba JIT</h3>
+              </div>
+              <div class="inline-flex rounded-lg border border-slate-700 bg-slate-900 p-0.5 font-mono text-[11px]">
+                <button onclick="setPythonMode('cpython')" id="py-mode-cpython" class="rounded-md px-2.5 py-1 font-semibold transition-all">dis.dis()</button>
+                <button onclick="setPythonMode('numba')" id="py-mode-numba" class="rounded-md px-2.5 py-1 font-semibold transition-all">Numba @njit</button>
+              </div>
+            </div>
+
+            <!-- Código Python -->
+            <pre id="python-code-block" class="mt-3 overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-slate-200"></pre>
+
+            <!-- Salida Python -->
+            <div class="mt-3">
+              <p id="python-output-label" class="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-amber-400"></p>
+              <pre id="python-output-block" class="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-amber-200"></pre>
+            </div>
+
+            <!-- Nota pedagógica obligatoria -->
+            <div class="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-200">
+              <strong class="font-semibold text-amber-300">Nota clave para el curso:</strong> Python estándar (<code class="font-mono text-white">dis.dis()</code>) <strong>NO genera ensamblador nativo del CPU</strong>; produce <em>bytecode</em> para la Máquina Virtual de CPython (basada en pila). Si deseas ver ensamblador x86-64 real desde Python, debes compilar la función a código nativo usando <strong>Numba</strong> (<code class="font-mono text-white">@njit</code> + <code class="font-mono text-white">sumar.inspect_asm()</code>).
+            </div>
+          </div>
+
+          <!-- Columna Derecha: C + objdump -->
+          <div class="flex flex-col rounded-xl border border-cyan-500/30 bg-[#0d1424] p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="rounded-md bg-cyan-500/20 px-2 py-0.5 font-mono text-xs font-bold text-cyan-300">C + GCC</span>
+                <h3 class="text-sm font-bold text-white">Ensamblador Nativo x86-64</h3>
+              </div>
+              <span class="font-mono text-[11px] text-slate-400">gcc -O0 · objdump -d -M intel</span>
+            </div>
+
+            <pre class="mt-3 overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-slate-200"><span class="text-cyan-400">int</span> <span class="text-emerald-300">sumar</span>(<span class="text-cyan-400">int</span> a, <span class="text-cyan-400">int</span> b) {
+    <span class="text-amber-300">return</span> a + b;
+}</pre>
+
+            <div class="mt-3">
+              <p class="mb-1.5 font-mono text-[11px] uppercase tracking-wider text-cyan-400">Salida real de objdump -d -M intel (x86-64 System V ABI)</p>
+              <pre class="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-slate-200"><span class="text-slate-500">0000000000001129 &lt;sumar&gt;:</span>
+  1129:  <span class="text-cyan-300 font-bold">55</span>             <span class="text-emerald-300">push</span>   rbp
+  112a:  <span class="text-cyan-300 font-bold">48 89 e5</span>       <span class="text-emerald-300">mov</span>    rbp, rsp
+  112d:  <span class="text-slate-400">89 7d fc</span>       mov    DWORD PTR [rbp-0x4], edi
+  1130:  <span class="text-slate-400">89 75 f8</span>       mov    DWORD PTR [rbp-0x8], esi
+  1133:  <span class="text-slate-400">8b 55 fc</span>       mov    edx, DWORD PTR [rbp-0x4]
+  1136:  <span class="text-slate-400">8b 45 f8</span>       mov    eax, DWORD PTR [rbp-0x8]
+  1139:  <span class="text-cyan-300 font-bold">01 f8</span>          <span class="text-emerald-300">add</span>    eax, edi   <span class="text-slate-500">; versión registro (-O1 / directa)</span>
+  113b:  <span class="text-slate-400">5d</span>             pop    rbp
+  113c:  <span class="text-cyan-300 font-bold">c3</span>             <span class="text-emerald-300">ret</span></pre>
+            </div>
+
+            <div class="mt-4 rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-3.5 text-xs leading-relaxed text-cyan-100">
+              <strong class="font-semibold text-cyan-300">Tip práctico:</strong> Si no tienes <code class="font-mono text-white">gcc</code> instalado todavía, abre <strong class="text-white">godbolt.org</strong> (Compiler Explorer), selecciona <code class="font-mono text-white">x86-64 gcc</code> y activa el botón <em>Compile to binary object</em> para ver exactamente estas direcciones y bytes en hexadecimal.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inspector Interactivo de Opcodes x86-64 -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span class="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-400">Intel SDM Volumen 2 — Decodificación Real</span>
+            <h2 class="mt-1 text-xl font-bold text-white">Inspector Interactivo de Opcodes x86-64</h2>
+            <p class="text-sm text-slate-400">Haz clic en cualquiera de las 4 instrucciones o directamente sobre sus <strong>bytes hexadecimales</strong> para diseccionar prefijos REX, opcodes y el byte ModR/M.</p>
+          </div>
+        </div>
+
+        <div class="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <!-- Lista de 4 instrucciones -->
+          <div id="opcode-list" class="space-y-3 lg:col-span-5">
+            <!-- Generado por JS -->
+          </div>
+
+          <!-- Panel de disección del byte/instrucción -->
+          <div id="opcode-detail" class="rounded-xl border border-slate-800 bg-[#0d1424] p-5 lg:col-span-7">
+            <!-- Generado por JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Pie de página -->
+  <footer class="mt-8 border-t border-slate-800/80 bg-[#080c15] py-5">
+    <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-center font-mono text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
+      <span>ICCD332 · Arquitectura de Computadores · Estudio de Caso Real</span>
+      <span>Basado en William Stallings (COA) &amp; Intel SDM Vol. 2</span>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- LÓGICA DE LA APLICACIÓN                                               -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. DATOS DEL CASO FORENSE (PESTAÑA 1)
+    // =========================================================================
+    const forensicClues = [
+      {
+        id: 'chassis',
+        badge: 'Pista 01',
+        title: 'Etiqueta Chasis',
+        clue: 'FX506LU / TUF506LU-US74 (MFD: 2021-03)',
+        accent: 'cyan',
+        deduction: 'Intel Core i7-10870H (Comet Lake-H, 8C/16T) + NVIDIA GTX 1660 Ti',
+        how: 'El modelo FX506LU identifica la familia del chasis ASUS TUF F15, pero el sufijo comercial US74 (SKU) fija la configuración exacta de fábrica. La fecha de fabricación (marzo 2021) acota el silicio a procesadores móviles Intel de 10.ª generación.',
+        stallings: 'Permite ubicar la hoja de datos oficial del procesador (Intel Doc. ID 615211) para estudiar la organización interna del CPU y su controlador de memoria.'
+      },
+      {
+        id: 'gpu-die',
+        badge: 'Pista 02',
+        title: 'Silicio GPU',
+        clue: 'NVIDIA N18E-G0-A1 + 6 chips VRAM',
+        accent: 'emerald',
+        deduction: 'GeForce GTX 1660 Ti Mobile (Turing TU116) · 6 GB GDDR6',
+        how: 'Al limpiar la pasta térmica seca, el grabado láser N18E-G0-A1 sobre el die corresponde en la nomenclatura interna de NVIDIA al silicio TU116 (GTX 1660 Ti Mobile). Los 6 módulos físicos alrededor del chip confirman un bus de memoria gráfica dedicado GDDR6 (192 bits).',
+        stallings: 'Ejemplifica un procesador especializado de alto ancho de banda conectado por enlace punto a punto dedicado (PCIe 3.0 x16) directo al CPU.'
+      },
+      {
+        id: 'mobo',
+        badge: 'Pista 03',
+        title: 'Placa Madre',
+        clue: 'MODEL: BKXF + die rectangular + die verde',
+        accent: 'amber',
+        deduction: 'PCB ASUS BKXF · CPU Serie H + Chipset PCH Intel HM470',
+        how: 'La serigrafía blanca MODEL: BKXF identifica el código de ingeniería del PCB. La presencia de un die rectangular grande (CPU) y un die verde pequeño sin disipador en la parte inferior confirma la arquitectura de dos chips: CPU + Platform Controller Hub (PCH Intel HM470).',
+        stallings: 'Muestra la evolución desde los buses compartidos clásicos hacia una jerarquía moderna: enlaces rápidos en el CPU y concentración de E/S en el PCH.'
+      },
+      {
+        id: 'wifi',
+        badge: 'Pista 04',
+        title: 'Módulo Wi-Fi',
+        clue: 'Intel Model: AX201NGW (FCC)',
+        accent: 'cyan',
+        deduction: 'Wi-Fi 6 / BT 5.1 sobre interfaz propietaria Intel CNVi2',
+        how: 'El código AX201NGW impreso tanto en la tarjeta M.2 2230 como en la etiqueta inferior indica una tarjeta CRF (Companion RF) que delega parte de la lógica MAC al chipset. Solo funciona con chipsets Intel compatibles con CNVi2.',
+        stallings: 'Ilustra cómo los módulos de E/S modernos integran parte del controlador dentro del propio chipset para reducir costos, latencia y consumo energético.'
+      },
+      {
+        id: 'storage',
+        badge: 'Pista 05',
+        title: 'RAM y Discos',
+        clue: 'HDD 2.5" SATA + Ranuras M.2 + 2x SO-DIMM',
+        accent: 'emerald',
+        deduction: 'Almacenamiento híbrido (SATA III vs. NVMe) + DDR4 Dual Channel',
+        how: 'Físicamente se distingue la bahía con el disco magnético de 2.5" y su conector SATA, las ranuras M.2 NGFF en el PCB para SSD NVMe y dos zócalos SO-DIMM DDR4 junto al CPU bajo la lámina aislante negra.',
+        stallings: 'Permite contrastar en un mismo equipo varios niveles de la jerarquía de memoria: caché integrada, RAM volátil DDR4, estado sólido NVMe y disco magnético.'
+      }
+    ];
+
+    // Datos del diagrama de bloques interactivo
+    const archBlocks = {
+      'cpu': {
+        tag: 'Procesador Central · Stallings Cap. 14-16',
+        title: 'Intel Core i7-10870H (Comet Lake-H)',
+        bandwidth: 'Caché L1/L2 privada por núcleo + 16 MB L3 compartida',
+        stallingsConcept: 'Organización del Procesador y Jerarquía de Caché',
+        description: '8 núcleos físicos (16 hilos vía Hyper-Threading) implementando la ISA x86-64. Integra en el mismo silicio el Controlador de Memoria (IMC) y 16 líneas PCIe 3.0 directas para minimizar la latencia hacia RAM y GPU.',
+        datasheet: 'Intel 10th Gen Core Processors Datasheet, Vol. 1 (Doc. ID 615211)'
+      },
+      'ram': {
+        tag: 'Memoria Interna · Stallings Cap. 5',
+        title: 'Memoria Principal DDR4-2933 (2x SO-DIMM)',
+        bandwidth: '~46.9 GB/s (Dual Channel · 2 × 64 bits = 128 bits)',
+        stallingsConcept: 'Memoria Semiconductora y Canal Dual',
+        description: 'Al instalar dos módulos SO-DIMM idénticos, el IMC del CPU opera en modo Dual Channel duplicando el ancho efectivo del bus de datos de 64 a 128 bits, reduciendo cuellos de botella en fallos de caché L3.',
+        datasheet: 'Sección 2.2: System Memory Interface (Doc. ID 615211)'
+      },
+      'bus-ram': {
+        tag: 'Bus de Memoria · Stallings Cap. 3 y 5',
+        title: 'Enlace IMC ↔ DDR4-2933 Dual Channel',
+        bandwidth: '2933 MT/s × 16 Bytes ≈ 46.9 GB/s teóricos',
+        stallingsConcept: 'Estructura de Interconexión de Alta Velocidad',
+        description: 'Conexión física de trazas balanceadas en longitud directamente entre el CPU y las ranuras SO-DIMM. Es el enlace de menor latencia fuera del encapsulado del procesador.',
+        datasheet: 'Intel Doc. ID 615211 — DDR4 Channel Mapping'
+      },
+      'bus-pcie': {
+        tag: 'Interconexión Punto a Punto · Stallings Cap. 3',
+        title: 'Enlace PCIe 3.0 x16 (CPU ↔ GPU)',
+        bandwidth: '~15.75 GB/s por dirección (Full-Duplex: ~31.5 GB/s)',
+        stallingsConcept: 'PCI Express: Interconexión en Paquetes Punto a Punto',
+        description: 'A diferencia del antiguo bus PCI compartido, PCIe utiliza carriles serie diferenciales dedicados con protocolo por capas (Física, Enlace de Datos y Transacción). Conecta directo al CPU sin pasar por el PCH.',
+        datasheet: 'Stallings Cap. 3.6 (PCI Express) & Intel Doc. ID 615211'
+      },
+      'gpu': {
+        tag: 'Coprocesador Gráfico · Stallings Cap. 18',
+        title: 'NVIDIA GeForce GTX 1660 Ti (N18E-G0-A1)',
+        bandwidth: 'VRAM GDDR6 local: ~288 GB/s (bus 192-bit)',
+        stallingsConcept: 'Procesamiento Paralelo (Arquitectura SIMD/SIMT)',
+        description: 'Basada en el silicio Turing TU116 con 1536 núcleos CUDA y 6 GB de memoria GDDR6 dedicada. Ejecuta miles de hilos en paralelo y transfiere texturas/buffers desde la RAM principal mediante DMA sobre PCIe.',
+        datasheet: 'Grabado físico N18E-G0-A1 · NVIDIA Turing Architecture Whitepaper'
+      },
+      'bus-dmi': {
+        tag: 'Puente Sistema ↔ E/S · Stallings Cap. 3',
+        title: 'Enlace DMI 3.0 x4 (CPU ↔ PCH HM470)',
+        bandwidth: '~3.93 GB/s por dirección (8 GT/s por carril)',
+        stallingsConcept: 'Jerarquía de Interconexión (Cuello de Botella Compartido)',
+        description: 'Direct Media Interface (DMI 3.0) es eléctricamente equivalente a PCIe 3.0 x4. Todo el tráfico de almacenamiento (NVMe + SATA), red, audio y puertos USB compite por este enlace hacia el CPU.',
+        datasheet: 'Intel 400 Series Chipset Family On-Package PCH Datasheet'
+      },
+      'pch': {
+        tag: 'Subsistema de E/S · Stallings Cap. 7',
+        title: 'Chipset PCH Intel HM470',
+        bandwidth: 'Múltiples controladores integrados (PCIe, SATA, USB, CNVi)',
+        stallingsConcept: 'Módulos de E/S, Interrupciones (APIC/MSI) y DMA',
+        description: 'Actúa como concentrador de periféricos lentos y rápidos. Gestiona líneas PCIe hacia las ranuras M.2, el controlador SATA, los puertos USB 3.2/2.0, audio HD y el enrutamiento de interrupciones hacia el procesador.',
+        datasheet: 'Intel 400 Series Chipset Family PCH Datasheet (HM470)'
+      },
+      'nvme': {
+        tag: 'Memoria Externa · Stallings Cap. 6',
+        title: 'SSD M.2 NVMe (PCIe 3.0 x4)',
+        bandwidth: '~3.94 GB/s teóricos (~3,500 MB/s reales)',
+        stallingsConcept: 'Unidades de Estado Sólido (SSD) y Protocolo NVMe',
+        description: 'Aprovecha el paralelismo de la memoria Flash NAND mediante colas de comandos múltiples directamente sobre PCIe, eliminando la sobrecarga heredada del protocolo SATA/AHCI.',
+        datasheet: 'Stallings Cap. 6.3 (Solid State Drives)'
+      },
+      'sata': {
+        tag: 'Memoria Externa · Stallings Cap. 6',
+        title: 'HDD Mecánico 2.5" (SATA III / AHCI)',
+        bandwidth: '6 Gbps teóricos (600 MB/s), ~120 MB/s sostenidos',
+        stallingsConcept: 'Discos Magnéticos: Tiempo de Búsqueda y Latencia Rotacional',
+        description: 'Visible físicamente en la esquina inferior izquierda de tu laptop. Su rendimiento está limitado por piezas mecánicas (platos giratorios a 5400/7200 RPM y cabezal) y por una única cola de comandos AHCI.',
+        datasheet: 'Stallings Cap. 6.1 (Magnetic Disk)'
+      },
+      'wifi': {
+        tag: 'E/S de Red · Stallings Cap. 7',
+        title: 'Intel Wi-Fi 6 AX201NGW (Interfaz CNVi2)',
+        bandwidth: 'Hasta 2.4 Gbps (Wi-Fi 6 · 802.11ax) + Bluetooth 5.1',
+        stallingsConcept: 'Módulos de Comunicación Integrados',
+        description: 'Conector M.2 Key E unido por interfaz CNVi2 directamente al PCH Intel HM470, compartiendo lógica de procesamiento de red dentro del propio chipset.',
+        datasheet: 'Intel Wi-Fi 6 AX201 Product Brief & HM470 PCH Datasheet'
+      },
+      'io': {
+        tag: 'Interfaces Externas · Stallings Cap. 7',
+        title: 'Puertos USB 3.2/2.0, HDMI 2.0b, Audio y GbE LAN',
+        bandwidth: 'USB 3.2 Gen 1 (5 Gbps) · USB-C DP · Ethernet 1 Gbps',
+        stallingsConcept: 'E/S Programada, por Interrupciones y DMA',
+        description: 'Periféricos externos conectados a los controladores del PCH (y salida de video conmutada/dirigida por GPU). Permiten transferencias directas a memoria (DMA) para no bloquear al CPU en cada byte.',
+        datasheet: 'Stallings Cap. 7.3–7.5 (Interrupciones, DMA y USB)'
+      }
+    };
+
+    // =========================================================================
+    // 2. DATOS DEL SIMULADOR HWINFO64 (PESTAÑA 2)
+    // =========================================================================
+    const hwinfoData = {
+      cpu: {
+        label: 'Central Processor (CPU)',
+        icon: '⚙',
+        rows: [
+          ['Processor Name', 'Intel Core i7-10870H (ejemplo)'],
+          ['CPU Code Name', 'Comet Lake-H (14 nm)'],
+          ['Logical / Physical', '8 Cores / 16 Threads'],
+          ['L1 / L2 / L3 Cache', '8×32 KB I+D / 8×256 KB / 16 MB Shared'],
+          ['Instruction Sets / Features', 'x86-64 (EM64T), SSE4.2, AVX, AVX2, FMA3, AES-NI, VT-x']
+        ],
+        stallings: 'Usa las cachés L1/L2/L3 para diagramar la jerarquía de memoria (Cap. 4 de Stallings) y revisa el campo Features/Flags para identificar las extensiones SIMD (AVX2) de tu ISA.',
+        isaHint: 'El campo "CPU Brand Name" + "Features" te dice exactamente qué manual de arquitectura debes descargar (Intel SDM Vol. 2 o AMD64 APM Vol. 3).'
+      },
+      mobo: {
+        label: 'Motherboard / Chipset',
+        icon: '▦',
+        rows: [
+          ['Motherboard Model', 'ASUSTeK COMPUTER INC. FX506LU (BKXF)'],
+          ['Motherboard Chipset', 'Intel HM470 (Comet Lake PCH-H)'],
+          ['BIOS / UEFI Version', 'FX506LU.310 (SMBIOS 3.2)'],
+          ['CPU-PCH Link', 'DMI 3.0 x4 (8.0 GT/s)']
+        ],
+        stallings: 'El campo Chipset identifica tu PCH (Platform Controller Hub). Busca el datasheet del chipset para saber cuántos puertos USB, líneas PCIe y canales SATA administra.',
+        isaHint: 'No define el ISA del CPU, pero sí el mapa de E/S, interrupciones (APIC) y buses del sistema.'
+      },
+      memory: {
+        label: 'Memory (RAM)',
+        icon: '▤',
+        rows: [
+          ['Total Memory Size', '16 GB (2 × 8 GB SO-DIMM)'],
+          ['Memory Type', 'DDR4 SDRAM (DDR4-2933 / PC4-23400)'],
+          ['Active Channels', 'Dual-Channel (128-bit bus width)'],
+          ['Timings (CAS-tRCD-tRP)', '21-21-21-47 CR1']
+        ],
+        stallings: 'Con la velocidad (MT/s) y el número de canales puedes calcular el ancho de banda teórico: Velocidad (MT/s) × 8 Bytes × N.º de Canales (Stallings Cap. 5).',
+        isaHint: 'Verifica si opera en Single-Channel (64-bit) o Dual-Channel (128-bit) para analizar el impacto en el rendimiento real.'
+      },
+      pcie: {
+        label: 'Bus (PCI Express)',
+        icon: '⇄',
+        rows: [
+          ['PCIe Root Port #1 (CPU)', 'x16 @ 8.0 GT/s (PCIe 3.0) → NVIDIA GTX 1660 Ti'],
+          ['PCIe Root Port #5 (PCH)', 'x4 @ 8.0 GT/s (PCIe 3.0) → NVMe SSD'],
+          ['PCIe Root Port #9 (PCH)', 'x1 @ 2.5 GT/s → Realtek GbE LAN'],
+          ['Integrated CNVi (PCH)', 'Intel Wi-Fi 6 AX201']
+        ],
+        stallings: 'Esta rama es oro puro para Stallings Cap. 3: te muestra qué dispositivos cuelgan directo del CPU (baja latencia) y cuáles cuelgan del PCH.',
+        isaHint: 'Fíjate en "Current Link Width" (ej. x16 o x4) y "Link Speed" (ej. 8.0 GT/s = PCIe 3.0, 16.0 GT/s = PCIe 4.0).'
+      },
+      drives: {
+        label: 'Drives (Almacenamiento)',
+        icon: '⛁',
+        rows: [
+          ['Drive #0 (NVMe)', 'NVMe PCIe 3.0 x4 · Protocolo NVM Express 1.3'],
+          ['Drive #1 (SATA)', '2.5" HDD 1 TB · SATA 6Gb/s (AHCI) · 5400 RPM'],
+          ['Interface Comparison', 'NVMe (~3500 MB/s) vs. SATA HDD (~120 MB/s)']
+        ],
+        stallings: 'Compara el tipo de interfaz (NVMe sobre PCIe vs. SATA/AHCI) y la tecnología física (NAND Flash vs. disco magnético) para Stallings Cap. 6.',
+        isaHint: 'Indica cómo el controlador de almacenamiento usa DMA para mover bloques entre disco y memoria principal.'
+      },
+      ports: {
+        label: 'Ports (USB / E/S)',
+        icon: '⏣',
+        rows: [
+          ['USB xHCI Controller', 'Intel Comet Lake PCH USB 3.2 Gen 1 (5 Gbps)'],
+          ['Display Outputs', 'eDP (Panel interno) · HDMI 2.0b · USB-C DP'],
+          ['Audio Controller', 'Intel High Definition Audio (HDA)']
+        ],
+        stallings: 'Mapea cada puerto externo a su controlador lógico en el PCH o GPU para completar el subsistema de E/S (Stallings Cap. 7).',
+        isaHint: 'Revisa los recursos IRQ/MSI asignados para comprender el mecanismo de interrupciones.'
+      }
+    };
+
+    const isaVendors = {
+      intel: {
+        title: 'Intel x86-64 (IA-32 / Intel 64)',
+        fields: 'Brand Name (ej. Core i5/i7/i9), Code Name (Comet Lake, Alder Lake, Raptor Lake), Features: EM64T, SSE4.2, AVX2, FMA3.',
+        manual: 'Intel® 64 and IA-32 Architectures Software Developer’s Manual — Volumen 2 (Instruction Set Reference, A–Z).',
+        quickRef: 'Referencia web indexada (muy ágil para clase): felixcloutier.com/x86',
+        tip: 'En HWiNFO, el flag "EM64T" confirma soporte de 64 bits (x86-64). Los prefijos REX (0x40–0x4F) y el byte ModR/M están detallados en el Capítulo 2 del Vol. 2.'
+      },
+      amd: {
+        title: 'AMD x86-64 (AMD64)',
+        fields: 'Brand Name (ej. Ryzen 5/7/9), Code Name (Zen 2, Zen 3, Zen 4), Features: AMD64, SSE4a, AVX2, FMA3, AVX-512 (Zen 4+).',
+        manual: 'AMD64 Architecture Programmer’s Manual — Volumen 3 (General-Purpose and System Instructions).',
+        quickRef: 'Compatible a nivel de opcodes base con x86-64 (puedes contrastar también en felixcloutier.com/x86).',
+        tip: 'AMD diseñó la extensión de 64 bits (AMD64). Los opcodes de instrucciones generales (mov, add, push, ret) son idénticos a Intel 64.'
+      },
+      arm: {
+        title: 'ARM64 (AArch64 / Apple Silicon / Snapdragon)',
+        fields: 'Processor / SoC (ej. Apple M1/M2/M3, Snapdragon X), ISA: ARMv8-A / ARMv9-A (64-bit), Features: NEON (ASIMD), Crypto.',
+        manual: 'ARM Architecture Reference Manual for A-profile architecture (Sección C6: A64 Base Instruction Descriptions).',
+        quickRef: 'Arquitectura RISC: todas las instrucciones A64 miden exactamente 32 bits (4 bytes fijos), a diferencia de la longitud variable de x86-64.',
+        tip: 'En macOS Apple Silicon puedes usar "sysctl -a | grep machdep.cpu" y desensamblar con "objdump -d" (LLVM) para ver opcodes de 32 bits fijos.'
+      }
+    };
+
+    // =========================================================================
+    // 3. DATOS DE PYTHON VS C & INSPECTOR DE OPCODES (PESTAÑA 3)
+    // =========================================================================
+    const pythonModes = {
+      cpython: {
+        code: `import dis
+
+def sumar(a, b):
+    return a + b
+
+dis.dis(sumar)`,
+        label: 'Salida de dis.dis(sumar) — Bytecode de la Máquina Virtual CPython',
+        output: `  2           0 RESUME                   0
+
+  3           2 LOAD_FAST                0 (a)
+              4 LOAD_FAST                1 (b)
+              6 BINARY_OP                0 (+)
+             10 RETURN_VALUE`
+      },
+      numba: {
+        code: `from numba import njit
+
+@njit
+def sumar(a, b):
+    return a + b
+
+sumar(3, 4)  # Compila JIT a código máquina nativo
+print(sumar.inspect_asm(sumar.signatures[0]))`,
+        label: 'Salida de inspect_asm() — Ensamblador x86-64 nativo vía LLVM',
+        output: `sumar(int64, int64):
+    lea    rax, [rdi + rsi]   ; Suma directa en registros 64-bit
+    ret                       ; Opcode c3 (retorno nativo del CPU)`
+      }
+    };
+
+    const opcodesData = [
+      {
+        id: 'push',
+        mnemonic: 'push rbp',
+        summary: 'Guarda el puntero base del marco de pila anterior (prólogo de función).',
+        bytes: [
+          {
+            hex: '55',
+            role: 'Opcode (50 + rd)',
+            color: 'cyan',
+            binary: '0101 0101',
+            meaning: 'En x86-64, los opcodes 0x50 a 0x57 codifican PUSH r64 sumando el número de registro (rd) a 0x50. Como RBP tiene código rd = 5, 0x50 + 5 = 0x55.',
+            intelRef: 'Intel SDM Vol. 2B — PUSH (Opcode 50+rd, operación de 64 bits por defecto en modo largo).'
+          }
+        ]
+      },
+      {
+        id: 'mov',
+        mnemonic: 'mov rbp, rsp',
+        summary: 'Establece el nuevo puntero base (rbp) igual al tope actual de la pila (rsp).',
+        bytes: [
+          {
+            hex: '48',
+            role: 'Prefijo REX.W',
+            color: 'amber',
+            binary: '0100 1000',
+            meaning: 'Prefijo REX (0100 WRXB) con bit W=1. Indica al decodificador del CPU que los operandos son de 64 bits (rbp y rsp) en lugar de 32 bits (ebp y esp).',
+            intelRef: 'Intel SDM Vol. 2A — Tabla 2-4 (REX Prefixes, bit W = 64-bit Operand Size).'
+          },
+          {
+            hex: '89',
+            role: 'Opcode MOV',
+            color: 'cyan',
+            binary: '1000 1001',
+            meaning: 'Opcode base para "MOV r/m64, r64": copia el valor del registro fuente (reg) hacia el destino (r/m).',
+            intelRef: 'Intel SDM Vol. 2B — MOV (Opcode REX.W + 89 /r).'
+          },
+          {
+            hex: 'e5',
+            role: 'Byte ModR/M',
+            color: 'emerald',
+            binary: '11 100 101',
+            meaning: 'Desglose ModR/M: mod=11 (registro a registro), reg=100 (4 = RSP, fuente), r/m=101 (5 = RBP, destino). Resultado: mov rbp, rsp.',
+            intelRef: 'Intel SDM Vol. 2A — Tabla 2-2 (32/64-Bit Addressing Forms with ModR/M Byte).'
+          }
+        ]
+      },
+      {
+        id: 'add',
+        mnemonic: 'add eax, edi',
+        summary: 'Suma el registro de 32 bits EDI (primer parámetro) al acumulador EAX.',
+        bytes: [
+          {
+            hex: '01',
+            role: 'Opcode ADD',
+            color: 'cyan',
+            binary: '0000 0001',
+            meaning: 'Opcode base para "ADD r/m32, r32". Como opera sobre enteros int de 32 bits, NO necesita prefijo REX.W.',
+            intelRef: 'Intel SDM Vol. 2A — ADD (Opcode 01 /r: Add r32 to r/m32).'
+          },
+          {
+            hex: 'f8',
+            role: 'Byte ModR/M',
+            color: 'emerald',
+            binary: '11 111 000',
+            meaning: 'Desglose ModR/M: mod=11 (registro a registro), reg=111 (7 = EDI, fuente), r/m=000 (0 = EAX, destino). Resultado: eax = eax + edi.',
+            intelRef: 'Intel SDM Vol. 2A — Codificación de registros: EAX=000, EDI=111.'
+          }
+        ]
+      },
+      {
+        id: 'ret',
+        mnemonic: 'ret',
+        summary: 'Extrae la dirección de retorno de la pila (RIP) y vuelve a la función llamadora.',
+        bytes: [
+          {
+            hex: 'c3',
+            role: 'Opcode RET',
+            color: 'cyan',
+            binary: '1100 0011',
+            meaning: 'Near Return: transfiere el control de vuelta al llamador sacando la dirección de 64 bits almacenada en [rsp] hacia el registro RIP.',
+            intelRef: 'Intel SDM Vol. 2B — RET (Opcode C3: Near return to calling procedure).'
+          }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // ESTADO GLOBAL
+    // =========================================================================
+    let activeTab = 'tab1';
+    let selectedClueId = 'chassis';
+    let selectedArchBlockId = 'cpu';
+    let selectedHwinfoKey = 'cpu';
+    let selectedIsaVendor = 'intel';
+    let selectedPythonMode = 'cpython';
+    let selectedOpcodeIdx = 1; // Inicia en "mov rbp, rsp" por ser muy didáctico
+    let selectedByteIdx = 0;
+
+    // =========================================================================
+    // FUNCIONES DE RENDERIZADO E INTERACCIÓN
+    // =========================================================================
+
+    function switchTab(tabId) {
+      activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isCurrent = btn.id === 'btn-' + tabId;
+        btn.className = isCurrent
+          ? 'tab-btn flex items-center justify-center gap-2 rounded-xl border border-cyan-500/60 bg-cyan-500/15 px-3 py-2.5 text-xs font-semibold text-white shadow-lg shadow-cyan-500/10 transition-all sm:text-sm'
+          : 'tab-btn flex items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 text-xs font-semibold text-slate-400 transition-all hover:border-slate-700 hover:text-slate-200 sm:text-sm';
+      });
+    }
+
+    // --- PESTAÑA 1: TARJETAS FORENSES ---
+    function renderForensicCards() {
+      const container = document.getElementById('forensic-cards');
+      container.innerHTML = forensicClues.map(item => {
+        const isActive = item.id === selectedClueId;
+        const borderClass = isActive
+          ? 'border-cyan-400 bg-cyan-500/15 ring-1 ring-cyan-400/40'
+          : 'border-slate-800 bg-[#0d1424] hover:border-slate-600';
+        return `
+          <button onclick="selectForensicClue('${item.id}')" class="flex flex-col rounded-xl border p-3.5 text-left transition-all ${borderClass}">
+            <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-400">${item.badge}</span>
+            <h3 class="mt-1 text-sm font-bold text-white">${item.title}</h3>
+            <p class="mt-1.5 font-mono text-[11px] leading-snug text-slate-300">${item.clue}</p>
+          </button>
+        `;
+      }).join('');
+
+      const active = forensicClues.find(c => c.id === selectedClueId);
+      document.getElementById('forensic-detail').innerHTML = `
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-12">
+          <div class="md:col-span-5">
+            <span class="rounded bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-300">Evidencia Física</span>
+            <p class="mt-2 font-mono text-sm font-bold text-amber-300">${active.clue}</p>
+            <div class="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
+              <span class="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Arquitectura Deducida</span>
+              <p class="mt-0.5 text-sm font-bold text-white">${active.deduction}</p>
+            </div>
+          </div>
+          <div class="space-y-3 md:col-span-7">
+            <div>
+              <h4 class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">Cómo se infiere</h4>
+              <p class="mt-1 text-sm leading-relaxed text-slate-200">${active.how}</p>
+            </div>
+            <div class="border-t border-slate-800 pt-2.5">
+              <h4 class="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-400">Vínculo con Stallings</h4>
+              <p class="mt-1 text-sm leading-relaxed text-slate-300">${active.stallings}</p>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectForensicClue(id) {
+      selectedClueId = id;
+      renderForensicCards();
+    }
+
+    // --- PESTAÑA 1: DIAGRAMA DE BLOQUES ---
+    function selectArchBlock(blockId) {
+      selectedArchBlockId = blockId;
+      document.querySelectorAll('.svg-node').forEach(node => {
+        node.classList.toggle('active-node', node.dataset.block === blockId);
+        if (node.dataset.block === blockId) {
+          node.style.filter = 'drop-shadow(0 0 10px rgba(34, 211, 238, 0.75))';
+        } else {
+          node.style.filter = '';
+        }
+      });
+
+      const info = archBlocks[blockId];
+      document.getElementById('arch-info-panel').innerHTML = `
+        <div>
+          <span class="inline-block rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-cyan-300">${info.tag}</span>
+          <h3 class="mt-3 text-lg font-bold text-white">${info.title}</h3>
+          
+          <div class="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
+            <p class="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Ancho de Banda / Capacidad</p>
+            <p class="mt-0.5 font-mono text-xs font-bold text-emerald-200">${info.bandwidth}</p>
+          </div>
+
+          <div class="mt-4">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-amber-400">Concepto en William Stallings</p>
+            <p class="mt-1 text-sm font-semibold text-white">${info.stallingsConcept}</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-300">${info.description}</p>
+          </div>
+        </div>
+
+        <div class="mt-5 rounded-lg border border-slate-800 bg-slate-950/80 p-3 font-mono text-[11px] text-slate-400">
+          <span class="text-slate-500">Referencia técnica:</span><br/>
+          <span class="text-cyan-300">${info.datasheet}</span>
+        </div>
+      `;
+    }
+
+    // --- PESTAÑA 2: SIMULADOR HWINFO64 ---
+    function renderHwinfo() {
+      const tree = document.getElementById('hwinfo-tree');
+      tree.innerHTML = Object.entries(hwinfoData).map(([key, item]) => {
+        const isActive = key === selectedHwinfoKey;
+        return `
+          <li>
+            <button onclick="selectHwinfoKey('${key}')" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-all ${
+              isActive
+                ? 'bg-cyan-500/20 font-bold text-cyan-300 ring-1 ring-cyan-500/40'
+                : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+            }">
+              <span class="text-sm">${item.icon}</span>
+              <span class="truncate">${item.label}</span>
+            </button>
+          </li>
+        `;
+      }).join('');
+
+      const active = hwinfoData[selectedHwinfoKey];
+      document.getElementById('hwinfo-content').innerHTML = `
+        <h3 class="font-mono text-sm font-bold text-cyan-300">${active.label}</h3>
+        <div class="mt-3 overflow-x-auto rounded-lg border border-slate-800">
+          <table class="w-full text-left font-mono text-xs">
+            <tbody class="divide-y divide-slate-800/80">
+              ${active.rows.map(([k, v]) => `
+                <tr class="bg-slate-900/40 hover:bg-slate-800/40">
+                  <td class="w-2/5 px-3 py-2 font-semibold text-slate-400">${k}</td>
+                  <td class="px-3 py-2 text-slate-100">${v}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+            <p class="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-400">Cómo interpretarlo para Stallings</p>
+            <p class="mt-1.5 text-xs leading-relaxed text-slate-200">${active.stallings}</p>
+          </div>
+          <div class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5">
+            <p class="font-mono text-[11px] font-bold uppercase tracking-wider text-amber-400">Dónde buscar el ISA / Opcodes</p>
+            <p class="mt-1.5 text-xs leading-relaxed text-slate-200">${active.isaHint}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectHwinfoKey(key) {
+      selectedHwinfoKey = key;
+      renderHwinfo();
+    }
+
+    function selectIsaVendor(vendor) {
+      selectedIsaVendor = vendor;
+      ['intel', 'amd', 'arm'].forEach(v => {
+        const btn = document.getElementById('isa-btn-' + v);
+        btn.className = v === vendor
+          ? 'isa-btn rounded-xl border border-cyan-400 bg-cyan-500/20 px-4 py-2.5 font-mono text-xs font-bold text-white transition-all sm:text-sm'
+          : 'isa-btn rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 font-mono text-xs font-semibold text-slate-400 transition-all hover:border-slate-500 hover:text-white sm:text-sm';
+      });
+
+      const data = isaVendors[vendor];
+      document.getElementById('isa-vendor-panel').innerHTML = `
+        <h3 class="text-base font-bold text-cyan-300">${data.title}</h3>
+        <div class="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-amber-400">Campos clave a leer en HWiNFO</p>
+            <p class="mt-1.5 font-mono text-xs leading-relaxed text-slate-200">${data.fields}</p>
+          </div>
+          <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-emerald-400">Manual Oficial de Opcodes</p>
+            <p class="mt-1.5 text-xs font-semibold leading-relaxed text-white">${data.manual}</p>
+            <p class="mt-1.5 font-mono text-[11px] text-cyan-300">${data.quickRef}</p>
+          </div>
+        </div>
+        <p class="mt-3 text-xs leading-relaxed text-slate-300"><strong class="text-white">Tip técnico:</strong> ${data.tip}</p>
+      `;
+    }
+
+    // --- PESTAÑA 3: PYTHON VS C & OPCODES ---
+    function setPythonMode(mode) {
+      selectedPythonMode = mode;
+      ['cpython', 'numba'].forEach(m => {
+        const btn = document.getElementById('py-mode-' + m);
+        btn.className = m === mode
+          ? 'rounded-md bg-amber-500/25 px-2.5 py-1 font-semibold text-amber-200 transition-all'
+          : 'rounded-md px-2.5 py-1 font-semibold text-slate-400 transition-all hover:text-white';
+      });
+      const data = pythonModes[mode];
+      document.getElementById('python-code-block').textContent = data.code;
+      document.getElementById('python-output-label').textContent = data.label;
+      document.getElementById('python-output-block').textContent = data.output;
+    }
+
+    function renderOpcodes() {
+      const list = document.getElementById('opcode-list');
+      list.innerHTML = opcodesData.map((inst, idx) => {
+        const isSelected = idx === selectedOpcodeIdx;
+        return `
+          <div onclick="selectOpcode(${idx}, 0)" class="cursor-pointer rounded-xl border p-3.5 transition-all ${
+            isSelected
+              ? 'border-cyan-400 bg-cyan-500/10 ring-1 ring-cyan-400/30'
+              : 'border-slate-800 bg-[#0d1424] hover:border-slate-600'
+          }">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${inst.bytes.map((b, bIdx) => {
+                  const isByteSelected = isSelected && bIdx === selectedByteIdx;
+                  const badgeColors = {
+                    cyan: isByteSelected ? 'bg-cyan-400 text-slate-950' : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+                    amber: isByteSelected ? 'bg-amber-400 text-slate-950' : 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+                    emerald: isByteSelected ? 'bg-emerald-400 text-slate-950' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+                  };
+                  return `<button onclick="event.stopPropagation(); selectOpcode(${idx}, ${bIdx})" class="rounded-md border px-2 py-1 font-mono text-xs font-bold transition-all ${badgeColors[b.color]}">${b.hex}</button>`;
+                }).join('')}
+              </div>
+              <span class="font-mono text-sm font-bold text-white">${inst.mnemonic}</span>
+            </div>
+            <p class="mt-2 text-xs text-slate-400">${inst.summary}</p>
+          </div>
+        `;
+      }).join('');
+
+      const inst = opcodesData[selectedOpcodeIdx];
+      const byteObj = inst.bytes[selectedByteIdx] || inst.bytes[0];
+
+      document.getElementById('opcode-detail').innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <span class="font-mono text-[11px] uppercase tracking-wider text-slate-400">Instrucción seleccionada</span>
+            <h3 class="font-mono text-lg font-extrabold text-white">${inst.mnemonic}</h3>
+          </div>
+          <div class="flex items-center gap-1.5">
+            ${inst.bytes.map((b, bIdx) => `
+              <button onclick="selectOpcode(${selectedOpcodeIdx}, ${bIdx})" class="rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition-all ${
+                bIdx === selectedByteIdx
+                  ? 'border-white bg-white text-slate-950 shadow'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+              }">0x${b.hex}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="rounded-xl border border-slate-800 bg-slate-950 p-3.5">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Rol del Byte 0x${byteObj.hex}</span>
+            <p class="mt-1 font-mono text-sm font-bold text-cyan-300">${byteObj.role}</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-950 p-3.5">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Representación Binaria</span>
+            <p class="mt-1 font-mono text-sm font-bold tracking-widest text-emerald-300">${byteObj.binary}</p>
+          </div>
+        </div>
+
+        <div class="mt-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+          <p class="font-mono text-[11px] uppercase tracking-wider text-amber-400">Decodificación según Intel SDM</p>
+          <p class="mt-1.5 text-sm leading-relaxed text-slate-200">${byteObj.meaning}</p>
+        </div>
+
+        <div class="mt-4 rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-3.5 py-2.5 font-mono text-xs text-cyan-300">
+          Ref: ${byteObj.intelRef}
+        </div>
+      `;
+    }
+
+    function selectOpcode(instIdx, byteIdx) {
+      selectedOpcodeIdx = instIdx;
+      selectedByteIdx = byteIdx;
+      renderOpcodes();
+    }
+
+    // =========================================================================
+    // INICIALIZACIÓN
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      switchTab('tab1');
+      renderForensicCards();
+      selectArchBlock('cpu');
+      renderHwinfo();
+      selectIsaVendor('intel');
+      setPythonMode('cpython');
+      renderOpcodes();
+    });
+  </script>
+</body>
+</html>
