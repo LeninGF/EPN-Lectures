@@ -506,9 +506,21 @@ Instale la paquetería sugerida en el diagnóstico.
 :END:
 1. Disponer de una cuenta en GitHub. La configuración del archivo
    ~init.el~ hace uso por defecto de ~CoPilot~
-2. Instalar ~wslview~ a fin de que en el primer uso del Chat se pueda
-   habilitar el uso de ~CoPilot~ en el dispositivo: ~sudo apt install wslu~
-3. Instalar el paquete para modo de MarkDown. Los archivos de chat con
+2. *No instalar* ~wslview~: a partir de Ubuntu 26.04 el paquete ~wslu~
+   (que proveía ~wslview~) ya no está disponible porque su soporte
+   terminó. El ~init.el~ actual ya no depende de ~wslview~: abre los
+   enlaces directamente con el navegador de Windows mediante
+   ~explorer.exe~ y, como respaldo, copia la URL al portapapeles. Por lo
+   tanto, no es necesario instalar nada adicional para habilitar el
+   primer uso de ~CoPilot~.
+3. Actualizar el paquete ~transient~ a una versión >= 0.7.8, porque
+   ~M-x gptel-menu~ lo requiere y Ubuntu 26.04 trae una versión
+   incorporada más antigua. Para ello ejecute en Emacs:
+   1. ~M-x package-refresh-contents RET~
+   2. ~M-x package-upgrade RET transient RET~
+   (el ~init.el~ también realiza esta actualización automáticamente al
+   iniciar)
+4. Instalar el paquete para modo de MarkDown. Los archivos de chat con
    las ~LLM~ se guardan por defecto en formato ~MarkDown~. Sin
    embargo, si existiera problema, se pueden modificar para que se
    guarden en archivo ~.org~. Para esto puede ejecutar:
