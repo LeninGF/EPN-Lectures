@@ -1,5 +1,5 @@
 ;;; init.el --- Emacs Configuration
-;; Version: 1.3.0
+;; Version: 1.3.1
 
 ;;; Commentary:
 ;; This configuration is tailored for Org-mode, Python, Jupyter, Java, and LaTeX development.
@@ -89,6 +89,19 @@
 (unless (package-installed-p 'compat)
   (package-install 'compat))
 (require 'compat)
+
+;; 1.6c Transient — recent version for gptel-menu / versión reciente para gptel-menu
+;; EN: gptel requires Transient >= 0.7.8 (M-x gptel-menu uses it). Ubuntu 26.04
+;; ships an older built-in Transient, so upgrade it once by hand:
+;;   M-x package-refresh-contents RET   M-x package-upgrade RET transient RET
+;; These lines do the upgrade automatically until the right version is present.
+;; ES: gptel requiere Transient >= 0.7.8 (M-x gptel-menu lo usa). Ubuntu 26.04
+;; trae un Transient incorporado más antiguo, así que actualízalo una vez a mano:
+;;   M-x package-refresh-contents RET   M-x package-upgrade RET transient RET
+;; Estas líneas hacen la actualización automáticamente hasta tener la versión correcta.
+(unless (package-installed-p 'transient "0.7.8")
+  (package-refresh-contents)
+  (package-install 'transient))
 
 ;; 1.7 Save History
 (savehist-mode 1)
@@ -635,13 +648,34 @@
 
 ;;; ============================================================
 ;;; 15. WSL Browser
-;;; Requires: sudo apt install wslu
 ;;; ============================================================
-;; EN: Open links with the Windows browser (WSL: wslview).
-;; ES: Abre enlaces con el navegador de Windows (WSL: wslview).
+;; EN: Ubuntu 26.04 no longer ships `wslview' (the `wslu' package was
+;; removed), so open links with the Windows browser via `explorer.exe'
+;; and copy the URL to the clipboard as a fallback.
+;; ES: Ubuntu 26.04 ya no trae `wslview' (se eliminó el paquete `wslu'),
+;; así que abre los enlaces con el navegador de Windows mediante
+;; `explorer.exe' y copia la URL al portapapeles como respaldo.
 
-(setq browse-url-generic-program  "wslview")
-(setq browse-url-browser-function 'browse-url-generic)
+;; EN: Old approach using wslview (kept commented for reference).
+;; ES: Enfoque anterior con wslview (se conserva comentado como referencia).
+;; (setq browse-url-generic-program  "wslview")
+;; (setq browse-url-browser-function 'browse-url-generic)
+
+;; EN: Open the URL in the Windows browser from WSL; also copy it to the
+;; clipboard so it can be pasted manually if the browser fails to open.
+;; ES: Abre la URL en el navegador de Windows desde WSL; además la copia al
+;; portapapeles para poder pegarla a mano si el navegador no se abre.
+(defun my/wsl-browse-url (url &rest _args)
+  "Abre URL en el navegador de Windows desde WSL; copia la URL al portapapeles."
+  (kill-new url)
+  (condition-case nil
+      (call-process "explorer.exe" nil 0 nil url)
+    (error (message "Abre manualmente: %s (copiada al portapapeles)" url))))
+
+;; EN: Use this function only inside WSL (when WSLENV is set).
+;; ES: Usa esta función solo dentro de WSL (cuando WSLENV está definida).
+(when (getenv "WSLENV")
+  (setq browse-url-browser-function #'my/wsl-browse-url))
 
 
 ;;; ============================================================
